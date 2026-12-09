@@ -1,0 +1,146 @@
+{
+  "status": "PASS",
+  "checks_passed": 27,
+  "checks": [
+    {
+      "check": "Correct file row counts",
+      "passed": true
+    },
+    {
+      "check": "factory_id unique and nonempty",
+      "passed": true
+    },
+    {
+      "check": "dc_id unique and nonempty",
+      "passed": true
+    },
+    {
+      "check": "city_id unique and nonempty",
+      "passed": true
+    },
+    {
+      "check": "factory_id-dc_id unique and nonempty",
+      "passed": true
+    },
+    {
+      "check": "dc_id-city_id unique and nonempty",
+      "passed": true
+    },
+    {
+      "check": "city_id unique and nonempty",
+      "passed": true
+    },
+    {
+      "check": "Complete inbound arcs",
+      "passed": true
+    },
+    {
+      "check": "Complete outbound arcs",
+      "passed": true
+    },
+    {
+      "check": "Every city has one baseline assignment",
+      "passed": true
+    },
+    {
+      "check": "All baseline DCs are candidate DCs",
+      "passed": true
+    },
+    {
+      "check": "Baseline DCs open",
+      "passed": true
+    },
+    {
+      "check": "Positive demands and case assumptions",
+      "passed": true
+    },
+    {
+      "check": "Demand arithmetic exact",
+      "passed": true
+    },
+    {
+      "check": "Positive factory and DC capacities",
+      "passed": true
+    },
+    {
+      "check": "Positive costs and nonnegative distances",
+      "passed": true
+    },
+    {
+      "check": "Correct 300-km flags",
+      "passed": true
+    },
+    {
+      "check": "Factory system capacity covers demand",
+      "passed": true
+    },
+    {
+      "check": "All coordinates in approximate lower-48 range",
+      "passed": true
+    },
+    {
+      "check": "Baseline demand values match cities",
+      "passed": true
+    },
+    {
+      "check": "Baseline DC capacity feasible",
+      "passed": true
+    },
+    {
+      "check": "Baseline distance matches outbound arc",
+      "passed": true
+    },
+    {
+      "check": "Baseline cities assigned to nearest baseline-open center",
+      "passed": true
+    },
+    {
+      "check": "factory_id to dc_id route distances match formula",
+      "passed": true
+    },
+    {
+      "check": "factory_id to dc_id freight rates match formula",
+      "passed": true
+    },
+    {
+      "check": "dc_id to city_id route distances match formula",
+      "passed": true
+    },
+    {
+      "check": "dc_id to city_id freight rates match formula",
+      "passed": true
+    }
+  ],
+  "dataset": {
+    "factories": 5,
+    "candidate_dcs": 20,
+    "cities": 80,
+    "inbound_arcs": 100,
+    "outbound_arcs": 1600,
+    "baseline_open_dcs": 13,
+    "synthetic_restaurants": 3537,
+    "annual_demand_cases": 63666000,
+    "factory_capacity_cases": 81492480,
+    "all_candidate_dc_capacity_cases": 120464973,
+    "baseline_used_capacity_pct_peak": 91.4,
+    "baseline_cities_over_300km": 43
+  },
+  "cautions": {
+    "synthetic_restaurants_and_demand": "Illustrative; NOT McDonalds actual volume or population data",
+    "coordinates": "Approximate manually entered city centers; not externally geocoded",
+    "transport_distance": "Haversine km times assumed 1.18, NOT road distances",
+    "300km_service_metric": "Approximates restaurant distances by city-center distance",
+    "near_300km_threshold": {
+      "baseline_city_assignments_within_280_to_320km": 6,
+      "all_candidate_dc_city_routes_within_280_to_320km": 8
+    }
+  },
+  "input_sha256": {
+    "factories": "db3632d83933c44f0b476217ce524392929154efd65714d47ccced56af2c141d",
+    "dcs": "0b10f0112150550f0c0530098e4cae55f46d8d98a5b1caa8f3e43791695ebad1",
+    "cities": "55c6336ba0ef3329c2156d38321fb5957f773c706a1f6ea31067f403bead2937",
+    "inbound": "c66985c09ac81cd376acfb0a52d9ec583d602a12bb7eb5b6985d820a379bd507",
+    "outbound": "08d1a125eb8ffdbaceb95f6b9860efa68bd40a8ab45de634518abc8015a4a6f4",
+    "baseline": "1fed526491d78c7d2c7d780a9bafedbdc3823ba86e7e82ef9f5851c38cbf9648"
+  }
+}

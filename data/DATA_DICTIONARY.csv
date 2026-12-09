@@ -1,0 +1,38 @@
+file,column,units,source_type,meaning
+factories.csv,factory_id,identifier,synthetic,Primary key for one of five assumed factories
+factories.csv,name,city-state,approximate geography,Hypothetical factory host city
+factories.csv,latitude,degrees,approximate geography,Manually entered city-center latitude
+factories.csv,longitude,degrees,approximate geography,Manually entered city-center longitude
+factories.csv,annual_capacity_cases,cases/year,synthetic,Maximum annual factory shipments
+distribution_centers.csv,dc_id,identifier,synthetic,Primary key for candidate center
+distribution_centers.csv,name,city-state,approximate geography,Hypothetical DC host city
+distribution_centers.csv,latitude,degrees,approximate geography,Manually entered city-center latitude
+distribution_centers.csv,longitude,degrees,approximate geography,Manually entered city-center longitude
+distribution_centers.csv,annual_capacity_cases,cases/year,synthetic,Annual capacity if center is open
+distribution_centers.csv,fixed_operating_cost_usd,USD/year,synthetic,Fixed yearly operating cost if DC open
+distribution_centers.csv,handling_cost_usd_per_case,USD/case,synthetic,Variable handling cost per outbound/inbound balanced case
+distribution_centers.csv,baseline_open,0 or 1,synthetic,Whether site is open in hypothetical baseline only
+cities.csv,city_id,identifier,synthetic,Primary key for demand city
+cities.csv,city,text,approximate geography,City name
+cities.csv,state,text,approximate geography,State abbreviation
+cities.csv,name,city-state,approximate geography,City and state label
+cities.csv,latitude,degrees,approximate geography,Manually entered city-center latitude
+cities.csv,longitude,degrees,approximate geography,Manually entered city-center longitude
+cities.csv,demand_tier,1-10,synthetic,Manually selected market tier not Census population
+cities.csv,restaurant_count,count,synthetic,Number of simulated restaurants in market
+cities.csv,cases_per_restaurant_year,cases/restaurant/year,synthetic,Assumed volume per restaurant
+cities.csv,annual_demand_cases,cases/year,synthetic,restaurant_count * cases_per_restaurant_year
+factory_to_dc.csv,factory_id,identifier,synthetic,Links to factories.csv
+factory_to_dc.csv,dc_id,identifier,synthetic,Links to distribution_centers.csv
+factory_to_dc.csv,distance_km,km,estimated,Great-circle distance times 1.18 not real road mileage
+factory_to_dc.csv,usd_per_case,USD/case,synthetic,Inbound freight per case at assumed route distance
+dc_to_city.csv,dc_id,identifier,synthetic,Links to distribution_centers.csv
+dc_to_city.csv,city_id,identifier,synthetic,Links to cities.csv
+dc_to_city.csv,distance_km,km,estimated,Great-circle distance times 1.18 not real road mileage
+dc_to_city.csv,usd_per_case,USD/case,synthetic,Outbound freight per case at assumed route distance
+dc_to_city.csv,over_300_km,0 or 1,derived,Flag if estimated city-center distance exceeds 300 km
+baseline_assignments.csv,city_id,identifier,synthetic,One record for each demand market
+baseline_assignments.csv,dc_id,identifier,synthetic,Nearest of 13 designated baseline DCs
+baseline_assignments.csv,demand_cases,cases/year,derived,Copied from cities.csv demand
+baseline_assignments.csv,distance_km,km,derived,From dc_to_city.csv assigned arc
+baseline_assignments.csv,over_300_km,0 or 1,derived,From dc_to_city.csv assigned arc

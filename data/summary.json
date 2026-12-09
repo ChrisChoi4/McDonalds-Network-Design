@@ -1,0 +1,16 @@
+{
+  "random_seed": 42,
+  "factories": 5,
+  "candidate_distribution_centers": 20,
+  "baseline_open_distribution_centers": 13,
+  "cities": 80,
+  "factory_to_dc_arcs": 100,
+  "dc_to_city_arcs": 1600,
+  "synthetic_restaurants": 3537,
+  "annual_demand_cases": 63666000,
+  "total_factory_capacity_cases": 81492480,
+  "total_candidate_dc_capacity_cases": 120464973,
+  "baseline_over_300km_cities": 43,
+  "baseline_over_300km_synthetic_restaurants": 1774,
+  "source_note": "All costs, capacities, demand weights and restaurant counts are synthetic. Coordinates are approximate manually specified US city centers, not verified Census extracts. Distances are Haversine x1.18, not measured road routes."
+}

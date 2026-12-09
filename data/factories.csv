@@ -1,0 +1,6 @@
+factory_id,name,latitude,longitude,annual_capacity_cases
+F01,"Los Angeles, CA",34.053,-118.244,15916500
+F02,"Dallas, TX",32.777,-96.797,15916500
+F03,"Chicago, IL",41.878,-87.63,17826480
+F04,"Atlanta, GA",33.749,-84.388,16553160
+F05,"Philadelphia, PA",39.953,-75.164,15279840
