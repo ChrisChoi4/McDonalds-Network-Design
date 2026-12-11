@@ -29,7 +29,7 @@ def load():
     return load_model_inputs()
 
 
-@st.cache_data(show_spinner="Solving the MIP...")
+@st.cache_data(show_spinner="Re-planning the network...")
 def solve(s: Scenario):
     return solve_network(load(), s)
 
@@ -48,27 +48,116 @@ m = load()
 dcs, cities, factories = m["dcs"], m["cities"], m["factories"]
 dc_label = {r.dc_id: f"{r.dc_id} {r.name}" for r in dcs.itertuples()}
 
+
+def money(x):
+    return f"{'-' if x < 0 else ''}${abs(x) / 1e6:,.2f}M"
+
+
 # ---------------------------------------------------------------- inputs
 
-st.sidebar.header("Manager inputs")
-growth = st.sidebar.slider("Demand growth (%)", -20, 30, 0, 1,
-                           help="Applied to every city. Factories can supply at most +28%.")
-inbound_mult = st.sidebar.slider("Inbound freight rate (x)", 0.5, 2.0, 1.0, 0.1,
-                                 help="Multiplies factory-to-DC freight cost per case.")
-outbound_mult = st.sidebar.slider("Outbound freight rate (x)", 0.5, 2.0, 1.0, 0.1,
-                                  help="Multiplies DC-to-city freight cost per case.")
-fixed_mult = st.sidebar.slider("DC fixed cost (x)", 0.5, 2.0, 1.0, 0.1,
-                               help="Multiplies each DC's yearly fixed operating cost.")
-force_open = st.sidebar.multiselect("Force these DCs open", m["dc_ids"], format_func=dc_label.get)
-force_closed = st.sidebar.multiselect("Force these DCs closed",
-                                      [d for d in m["dc_ids"] if d not in force_open],
-                                      format_func=dc_label.get)
-st.sidebar.caption("Every change re-runs the solver (HiGHS) on the full model.")
+DEFAULTS = {"growth": 0, "inbound": 0, "outbound": 0, "fixed": 0, "force_open": [], "force_closed": []}
+for k, v in DEFAULTS.items():
+    st.session_state.setdefault(k, v)
 
-scenario = Scenario(growth / 100, inbound_mult, outbound_mult, fixed_mult,
+
+def reset_inputs():
+    for k, v in DEFAULTS.items():
+        st.session_state[k] = v
+
+
+st.sidebar.header("Try a what-if")
+st.sidebar.caption("A distribution center (DC) is a warehouse. It takes food in from the factories "
+                   "and delivers it to the restaurants in nearby cities.")
+
+growth = st.sidebar.slider(
+    "Food ordered by restaurants (% change)", -20, 30, step=1, format="%+d%%", key="growth",
+    help="+10% means every restaurant orders 10% more food than today. The factories can make at "
+         "most 28% more than today, so anything above that cannot be supplied.")
+inbound = st.sidebar.slider(
+    "Trucking cost, factories to DCs (% change)", -50, 100, step=10, format="%+d%%", key="inbound",
+    help="The long truck trips that bring food from the factories to the DCs. Use this for fuel "
+         "prices or carrier rates going up or down.")
+outbound = st.sidebar.slider(
+    "Delivery cost, DCs to restaurants (% change)", -50, 100, step=10, format="%+d%%", key="outbound",
+    help="The regular delivery trucks from each DC to its restaurants.")
+fixed = st.sidebar.slider(
+    "Cost to keep a DC open for a year (% change)", -50, 100, step=10, format="%+d%%", key="fixed",
+    help="Rent, staff, utilities and equipment. A DC costs this whether it is busy or not.")
+force_open = st.sidebar.multiselect(
+    "DCs that must stay open", m["dc_ids"], format_func=dc_label.get, key="force_open",
+    help="For example, a site with a long lease. The plan has to keep these open.")
+closed_pick = st.sidebar.multiselect(
+    "DCs to shut down", m["dc_ids"], format_func=dc_label.get, key="force_closed",
+    help="For example, a site being sold. The plan cannot use these.")
+force_closed = [d for d in closed_pick if d not in force_open]
+if len(force_closed) < len(closed_pick):
+    st.sidebar.warning("A DC can't stay open and shut down at once. It is kept open.")
+
+st.sidebar.button("Back to today's numbers", on_click=reset_inputs, width="stretch")
+st.sidebar.caption("Every change re-plans both networks. The model is re-solved from scratch.")
+
+scenario = Scenario(growth / 100, 1 + inbound / 100, 1 + outbound / 100, 1 + fixed / 100,
                     tuple(sorted(force_open)), tuple(sorted(force_closed)))
 opt = solve(scenario)
 base = baseline(scenario)
+base_ok = base["status"] != "infeasible"
+opt_ok = opt["status"] != "infeasible"
+
+
+def describe(s: Scenario) -> str:
+    parts = []
+    for value, text in [(growth, "food ordered"), (inbound, "factory-to-DC trucking cost"),
+                        (outbound, "delivery cost"), (fixed, "cost to keep a DC open")]:
+        if value:
+            parts.append(f"{text} {value:+d}%")
+    if s.force_open:
+        parts.append("must stay open: " + ", ".join(dc_label[d] for d in s.force_open))
+    if s.force_closed:
+        parts.append("shut down: " + ", ".join(dc_label[d] for d in s.force_closed))
+    return "What-if: " + "; ".join(parts) if parts else "Today's numbers (no what-if)"
+
+
+# ---------------------------------------------------------------- map
+
+def network_map(shown: dict, key: str):
+    fig = go.Figure()
+    lat, lon, far_lat, far_lon = [], [], [], []
+    for d, i in enumerate(shown["assign"]):
+        far = m["outbound_distance_km"][i, d] > 300
+        la, lo = (far_lat, far_lon) if far else (lat, lon)
+        la += [dcs.latitude[i], cities.latitude[d], None]
+        lo += [dcs.longitude[i], cities.longitude[d], None]
+    fig.add_trace(go.Scattergeo(lat=lat, lon=lon, mode="lines", line=dict(width=1.5, color="#4C78A8"),
+                                name="Served within 300 km", hoverinfo="skip"))
+    fig.add_trace(go.Scattergeo(lat=far_lat, lon=far_lon, mode="lines",
+                                line=dict(width=1.2, color="#E45756", dash="dot"),
+                                name="Served from > 300 km", hoverinfo="skip"))
+    fig.add_trace(go.Scattergeo(
+        lat=cities.latitude, lon=cities.longitude, mode="markers", name="Cities",
+        marker=dict(size=4 + cities.annual_demand_cases / 1.5e5, color="#9D9D9D", opacity=0.8),
+        text=[f"{r.name}<br>{r.annual_demand_cases:,.0f} cases/yr<br>served by {dc_label[m['dc_ids'][i]]}"
+              for r, i in zip(cities.itertuples(), shown["assign"])], hoverinfo="text"))
+    fig.add_trace(go.Scattergeo(
+        lat=factories.latitude, lon=factories.longitude, mode="markers", name="Factory",
+        marker=dict(size=20, color="#F58518", symbol="square", line=dict(width=1, color="#333")),
+        text=[f"Factory {r.factory_id} {r.name}" for r in factories.itertuples()], hoverinfo="text"))
+    is_open = shown["open_dc"].astype(bool)
+    load_pct = shown["dc_load"] / m["dc_capacity_cases"]
+    for flag, name, color, symbol in [(True, "Open DC", "#2CA02C", "circle"),
+                                      (False, "Closed DC", "#555555", "x")]:
+        sel = is_open == flag
+        fig.add_trace(go.Scattergeo(
+            lat=dcs.latitude[sel], lon=dcs.longitude[sel], mode="markers", name=name,
+            marker=dict(size=12 if flag else 9, color=color, symbol=symbol,
+                        line=dict(width=1.5, color="#333" if flag else color)),
+            text=[f"{dc_label[r.dc_id]}<br>{'open' if flag else 'closed'}, {p:.0%} of capacity used"
+                  for r, p in zip(dcs[sel].itertuples(), load_pct[sel])], hoverinfo="text"))
+    fig.update_layout(geo=dict(scope="usa", projection_type="albers usa", showland=True,
+                               landcolor="#F4F4F4"),
+                      height=520, margin=dict(l=0, r=0, t=10, b=0),
+                      legend=dict(orientation="h", y=-0.02))
+    st.plotly_chart(fig, width="stretch", key=key)
+
 
 # ---------------------------------------------------------------- header
 
@@ -76,100 +165,89 @@ st.title("Where should the distribution centers be?")
 st.write("A small rebuild of the network design model in Tang et al. (2025), "
          "*McDonald's China Adopts Operations Research for Network Design*. "
          "5 factories, 20 candidate DCs and 80 US cities, all with synthetic data.")
+st.info(describe(scenario))
 
-tab_result, tab_model, tab_check, tab_data = st.tabs(
-    ["Network decision", "Model", "Small-case check", "Data"])
+tab_base, tab_opt, tab_detail, tab_model, tab_check, tab_data = st.tabs(
+    ["Before: today's network", "After: the model's answer", "Cost and service details",
+     "Model", "Small-case check", "Data"])
 
-# ---------------------------------------------------------------- results tab
+# ---------------------------------------------------------------- baseline tab
 
-with tab_result:
-    if opt["status"] == "infeasible":
-        st.error(f"No feasible network for these inputs. {opt['message']}")
+with tab_base:
+    st.subheader("Before: the nearest-DC rule")
+    st.write("13 legacy DCs are open and every city gets its food from the nearest one. This is the "
+             "simple rule the paper's optimization replaced. It is costed with the same formulas "
+             "as the model's answer, so the two are a fair comparison.")
+    if not base_ok:
+        st.warning(f"The nearest-DC rule has no workable plan for these inputs: {base['message']}")
     else:
-        if base["status"] == "infeasible":
-            st.warning(f"The baseline rule has no feasible plan here: {base['message']}")
-            base = None
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Total cost per year", money(base["total_cost"]))
+        c2.metric("DCs open", base["n_open"])
+        c3.metric("Restaurants > 300 km from their DC", f"{base['restaurants_over_300km']:,}")
+        c4.metric("Average delivery distance", f"{base['avg_outbound_km']:,.0f} km")
+        if base.get("extra_dcs_opened"):
+            st.info("At this demand the 13 legacy DCs run out of room, so the rule also opens: "
+                    + ", ".join(dc_label[d] for d in base["extra_dcs_opened"]) + ".")
+        network_map(base, "map_base")
 
+# ---------------------------------------------------------------- model answer tab
+
+with tab_opt:
+    st.subheader("After: the model's plan")
+    st.write("The model chooses which DCs to open and which DC serves each city so that the total "
+             "yearly cost (trucking, delivery, handling and running the DCs) is as low as possible, "
+             "without going over any factory's or DC's capacity.")
+    if not opt_ok:
+        st.error(f"No workable network for these inputs. {opt['message']}")
+    else:
         if opt["status"] != "optimal":
             st.warning("The solver stopped at its 20-second limit. The plan shown is the best it "
                        f"found, within {opt['mip_gap']:.1%} of the lowest possible cost.")
-
-        def money(x):
-            return f"{'-' if x < 0 else ''}${abs(x) / 1e6:,.2f}M"
-
         c1, c2, c3, c4 = st.columns(4)
-        if base:
+        if base_ok:
             saving = base["total_cost"] - opt["total_cost"]
-            c1.metric("Optimized total cost", money(opt["total_cost"]),
-                      f"{-saving / 1e6:,.2f}M vs baseline", delta_color="inverse")
-            c2.metric("Savings vs baseline", f"{saving / base['total_cost']:.1%}", money(saving) + "/yr",
+            c1.metric("Total cost per year", money(opt["total_cost"]),
+                      f"{-saving / 1e6:,.2f}M vs before", delta_color="inverse")
+            c2.metric("Savings vs before", f"{saving / base['total_cost']:.1%}", money(saving) + "/yr",
                       delta_color="off")
-            c3.metric("DCs open", opt["n_open"], f"{opt['n_open'] - base['n_open']:+d} vs baseline",
+            c3.metric("DCs open", opt["n_open"], f"{opt['n_open'] - base['n_open']:+d} vs before",
                       delta_color="off")
-            c4.metric("Restaurants > 300 km from DC", opt["restaurants_over_300km"],
-                      f"{opt['restaurants_over_300km'] - base['restaurants_over_300km']:+d} vs baseline",
+            c4.metric("Restaurants > 300 km from their DC", f"{opt['restaurants_over_300km']:,}",
+                      f"{opt['restaurants_over_300km'] - base['restaurants_over_300km']:+,d} vs before",
                       delta_color="inverse")
+
+            opened = [dc_label[d] for d, o, b in zip(m["dc_ids"], opt["open_dc"], base["open_dc"]) if o and not b]
+            closed = [dc_label[d] for d, o, b in zip(m["dc_ids"], opt["open_dc"], base["open_dc"]) if b and not o]
+            moved = int((opt["assign"] != base["assign"]).sum())
+            changes = []
+            if opened:
+                changes.append("Opens " + ", ".join(opened) + ".")
+            if closed:
+                changes.append("Closes " + ", ".join(closed) + ".")
+            changes.append(f"{moved} of {len(m['city_ids'])} cities get their food from a different DC.")
+            st.markdown("**What changes from before:** " + " ".join(changes))
         else:
-            c1.metric("Optimized total cost", money(opt["total_cost"]))
+            c1.metric("Total cost per year", money(opt["total_cost"]))
             c3.metric("DCs open", opt["n_open"])
-            c4.metric("Restaurants > 300 km from DC", opt["restaurants_over_300km"])
+            c4.metric("Restaurants > 300 km from their DC", f"{opt['restaurants_over_300km']:,}")
+        network_map(opt, "map_opt")
 
-        if base and base.get("extra_dcs_opened"):
-            st.info("At this demand the 13 legacy DCs run out of room, so the baseline rule also opens: "
-                    + ", ".join(dc_label[d] for d in base["extra_dcs_opened"]) + ".")
+# ---------------------------------------------------------------- details tab
 
-        # map
-        view = st.radio("Map shows", ["Optimized network", "Baseline network"], horizontal=True,
-                        disabled=base is None)
-        shown = opt if view == "Optimized network" or base is None else base
-
-        fig = go.Figure()
-        lat, lon, far_lat, far_lon = [], [], [], []
-        for d, i in enumerate(shown["assign"]):
-            far = m["outbound_distance_km"][i, d] > 300
-            la, lo = (far_lat, far_lon) if far else (lat, lon)
-            la += [dcs.latitude[i], cities.latitude[d], None]
-            lo += [dcs.longitude[i], cities.longitude[d], None]
-        fig.add_trace(go.Scattergeo(lat=lat, lon=lon, mode="lines", line=dict(width=1.5, color="#4C78A8"),
-                                    name="Served within 300 km", hoverinfo="skip"))
-        fig.add_trace(go.Scattergeo(lat=far_lat, lon=far_lon, mode="lines",
-                                    line=dict(width=1.2, color="#E45756", dash="dot"),
-                                    name="Served from > 300 km", hoverinfo="skip"))
-        fig.add_trace(go.Scattergeo(
-            lat=cities.latitude, lon=cities.longitude, mode="markers", name="Cities",
-            marker=dict(size=4 + cities.annual_demand_cases / 1.5e5, color="#9D9D9D", opacity=0.8),
-            text=[f"{r.name}<br>{r.annual_demand_cases:,.0f} cases/yr<br>served by {dc_label[m['dc_ids'][i]]}"
-                  for r, i in zip(cities.itertuples(), shown["assign"])], hoverinfo="text"))
-        fig.add_trace(go.Scattergeo(
-            lat=factories.latitude, lon=factories.longitude, mode="markers", name="Factory",
-            marker=dict(size=20, color="#F58518", symbol="square", line=dict(width=1, color="#333")),
-            text=[f"Factory {r.factory_id} {r.name}" for r in factories.itertuples()], hoverinfo="text"))
-        is_open = shown["open_dc"].astype(bool)
-        load_pct = shown["dc_load"] / m["dc_capacity_cases"]
-        for flag, name, color, symbol in [(True, "Open DC", "#2CA02C", "circle"),
-                                          (False, "Closed DC", "#555555", "x")]:
-            sel = is_open == flag
-            fig.add_trace(go.Scattergeo(
-                lat=dcs.latitude[sel], lon=dcs.longitude[sel], mode="markers", name=name,
-                marker=dict(size=12 if flag else 9, color=color, symbol=symbol,
-                            line=dict(width=1.5, color="#333" if flag else color)),
-                text=[f"{dc_label[r.dc_id]}<br>{'open' if flag else 'closed'}, {p:.0%} of capacity used"
-                      for r, p in zip(dcs[sel].itertuples(), load_pct[sel])], hoverinfo="text"))
-        fig.update_layout(geo=dict(scope="usa", projection_type="albers usa", showland=True,
-                                   landcolor="#F4F4F4"),
-                          height=520, margin=dict(l=0, r=0, t=10, b=0),
-                          legend=dict(orientation="h", y=-0.02))
-        st.plotly_chart(fig, width="stretch")
-
-        # cost breakdown and KPIs
+with tab_detail:
+    if not opt_ok:
+        st.error(f"No workable network for these inputs. {opt['message']}")
+    else:
+        b = base if base_ok else None
         left, right = st.columns([3, 2])
         with left:
             st.subheader("Yearly cost, USD")
             rows = {"Optimized": opt["costs"] | {"Total": opt["total_cost"]}}
-            if base:
-                rows = {"Baseline": base["costs"] | {"Total": base["total_cost"]}} | rows
+            if b:
+                rows = {"Baseline": b["costs"] | {"Total": b["total_cost"]}} | rows
             table = pd.DataFrame(rows)
-            if base:
+            if b:
                 table["Change"] = table["Optimized"] - table["Baseline"]
             st.dataframe(table.style.format("{:,.0f}"), width="stretch")
         with right:
@@ -182,31 +260,31 @@ with tab_result:
                 "Case-km (millions)": "case_km",
             }
             k = {"Optimized": [opt[v] for v in kpis.values()]}
-            if base:
-                k = {"Baseline": [base[v] for v in kpis.values()]} | k
+            if b:
+                k = {"Baseline": [b[v] for v in kpis.values()]} | k
             kt = pd.DataFrame(k, index=list(kpis))
             kt.loc["Case-km (millions)"] = kt.loc["Case-km (millions)"] / 1e6
             st.dataframe(kt.style.format("{:,.0f}"), width="stretch")
 
-        if base:
-            km_cut = 1 - opt["case_km"] / base["case_km"]
+        if b:
+            saving = b["total_cost"] - opt["total_cost"]
+            km_cut = 1 - opt["case_km"] / b["case_km"]
             st.subheader("Compared with the paper")
             st.write(
                 f"The paper reports average savings of USD 8.9 million a year and a 10.6% cut in CO2 "
-                f"from fewer ton-kilometers. Here the model saves **{saving / base['total_cost']:.1%}** "
+                f"from fewer ton-kilometers. Here the model saves **{saving / b['total_cost']:.1%}** "
                 f"of yearly cost and changes case-km (our CO2 proxy) by **{-km_cut:+.1%}**. "
                 "Our data is synthetic and US-based, so compare the direction, not the size.")
 
-        # DC table
         st.subheader("Distribution centers")
         dc_table = pd.DataFrame({
             "DC": [dc_label[d] for d in m["dc_ids"]],
-            "Baseline": np.where(base["open_dc"], "open", "closed") if base else "",
+            "Baseline": np.where(b["open_dc"], "open", "closed") if b else "",
             "Optimized": np.where(opt["open_dc"], "open", "closed"),
             "Cities served": np.bincount(opt["assign"], minlength=len(m["dc_ids"])),
             "Cases/yr shipped": opt["dc_load"].round(),
             "Capacity used": opt["dc_load"] / m["dc_capacity_cases"],
-            "Fixed cost/yr": m["dc_fixed_cost_usd_year"] * fixed_mult,
+            "Fixed cost/yr": m["dc_fixed_cost_usd_year"] * scenario.fixed_cost_mult,
         })
         st.dataframe(dc_table.style.format({"Cases/yr shipped": "{:,.0f}", "Capacity used": "{:.0%}",
                                             "Fixed cost/yr": "${:,.0f}"}),
@@ -235,6 +313,13 @@ with tab_model:
     st.latex(r"\sum_d D_d\,y_{id} \le C_i\,z_i \quad \forall i \qquad \text{(DC capacity, only open DCs ship)}")
     st.latex(r"y_{id} \le z_i \quad \forall i,d \qquad \text{(tighter link, faster solve)}")
     st.markdown("Forced DCs are set with $z_i = 1$ or $z_i = 0$.")
+    st.subheader("How the what-if settings enter the model")
+    st.markdown(
+        "- Food ordered: every city's demand $D_d$ is multiplied by (1 + the % change).\n"
+        "- Trucking cost, factories to DCs: every $c_{fi}$ is multiplied by (1 + the % change).\n"
+        "- Delivery cost, DCs to restaurants: every $t_{id}$ is multiplied by (1 + the % change).\n"
+        "- Cost to keep a DC open: every $F_i$ is multiplied by (1 + the % change).\n"
+        "- DCs that must stay open or shut down: $z_i$ is fixed at 1 or 0.")
     st.subheader("What we simplified from the paper")
     st.markdown(
         "- One year instead of a five-year roadmap with open and close years.\n"

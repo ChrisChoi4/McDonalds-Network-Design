@@ -221,11 +221,13 @@ Restaurants > 300 km         1,774            1,854
 - The model closes Kansas City and opens St. Louis instead, and moves volume to DCs that are cheaper to supply from the factories (average inbound cost falls from USD 0.54 to 0.44 per case). Inbound freight falls by USD 6.1 million while outbound rises by 3.3 million.
 - Trade-off: 80 more restaurants end up more than 300 km from their DC.
 
+The app has three tabs for the demo: "Before: today's network" (the baseline), "After: the model's answer", and "Cost and service details" (yearly cost, service and distance, and the DC table). The what-if settings are in the sidebar, in everyday words, and "Back to today's numbers" resets them.
+
 What-ifs to show in the demo:
 
-- Demand +10%: the legacy network runs out of room in the Northeast and the baseline has to open Charlotte. The model saves USD 7.5 million (5.2%) with 13 DCs.
-- Outbound freight x1.5: same 13 DCs, but cities get reassigned. Savings 1.5%.
-- Force Chicago (DC13) closed: cost rises USD 6.1 million over the baseline. This shows what a manager's override costs.
+- Food ordered +10%: the legacy network runs out of room in the Northeast and the baseline has to open Charlotte. The model saves USD 7.5 million (5.2%) with 13 DCs.
+- Delivery cost, DCs to restaurants +50%: same 13 DCs, but cities get reassigned. Savings 1.5%.
+- Shut down Chicago (DC13): cost rises USD 6.1 million over the baseline. This shows what a manager's override costs.
 
 Compared with the paper: McDonald's China reported average savings of USD 8.9 million a year and a 10.6% cut in CO2. Our numbers move in the same direction (lower cost, fewer case-km), but our data is synthetic and US-based, so the sizes are not comparable.
 
