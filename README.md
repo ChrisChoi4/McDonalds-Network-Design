@@ -157,7 +157,7 @@ The baseline is costed with the same code as the optimized plan, with factory sh
 
 ## Small-case check
 
-`model/small_case_check.py` builds a tiny network (2 factories, 3 DCs called A, B, C, 4 cities). There are only 3^4 = 81 ways to assign the cities, so the script tries all of them and keeps the cheapest. Then it runs the same MIP code as the app. Both must agree. The app shows this in the "Small-case check" tab.
+`model/small_case_check.py` builds a tiny network (2 factories, 3 DCs called A, B, C, 4 cities). There are only 3^4 = 81 ways to assign the cities, so the script tries all of them and keeps the cheapest. Then it runs the same MIP code as the app. Both must agree. Run it from the terminal (step 6 above).
 
 Data (you can type this into Excel Solver too):
 

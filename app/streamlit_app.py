@@ -17,7 +17,6 @@ sys.path.insert(0, str(ROOT))
 
 from data.load_data import load_model_inputs  # noqa: E402
 from model.network_model import Scenario, evaluate_baseline, solve_network  # noqa: E402
-from model.small_case_check import CITIES, DCS, brute_force, run_check, small_case  # noqa: E402
 
 st.set_page_config(page_title="DC Network Design", layout="wide")
 
@@ -37,11 +36,6 @@ def solve(s: Scenario):
 @st.cache_data
 def baseline(s: Scenario):
     return evaluate_baseline(load(), s)
-
-
-@st.cache_data
-def small_check():
-    return run_check()
 
 
 m = load()
@@ -167,9 +161,9 @@ st.write("A small rebuild of the network design model in Tang et al. (2025), "
          "5 factories, 20 candidate DCs and 80 US cities, all with synthetic data.")
 st.info(describe(scenario))
 
-tab_base, tab_opt, tab_detail, tab_model, tab_check, tab_data = st.tabs(
+tab_base, tab_opt, tab_detail, tab_model, tab_data = st.tabs(
     ["Before: today's network", "After: the model's answer", "Cost and service details",
-     "Model", "Small-case check", "Data"])
+     "Model", "Data"])
 
 # ---------------------------------------------------------------- baseline tab
 
@@ -334,36 +328,6 @@ with tab_model:
              "nearest open DC with room, and the planner opens a closer DC if the next open "
              "one is more than 300 km away. The baseline is costed with the same formulas as the "
              "model, with factory shipments chosen at lowest cost.")
-
-# ---------------------------------------------------------------- check tab
-
-with tab_check:
-    st.write("A 2-factory, 3-DC, 4-city case small enough to solve by listing all 81 ways to "
-             "assign cities to DCs. The same MIP code used above must give the same answer.")
-    check = small_check()
-    st.dataframe(check.assign(match=np.where(check["match"], "Yes", "No")),
-                 width="stretch", hide_index=True)
-    st.caption("Assignment A-A-C-C means cities 1 and 2 go to DC A, cities 3 and 4 go to DC C.")
-    with st.expander("Small-case data (type these into Excel Solver to check by hand)"):
-        sc = small_case()
-        st.write("City demand (cases): 100, 80, 60, 40")
-        st.write("Outbound freight, USD per case (rows = DC, columns = city)")
-        st.dataframe(pd.DataFrame(sc["outbound_cost_usd_per_case"], index=DCS, columns=CITIES),
-                     width="content")
-        st.write("DC costs and capacity")
-        st.dataframe(pd.DataFrame({
-            "Inbound from F1": sc["inbound_cost_usd_per_case"][0],
-            "Inbound from F2": sc["inbound_cost_usd_per_case"][1],
-            "Handling per case": sc["dc_handling_usd_per_case"],
-            "Fixed cost": sc["dc_fixed_cost_usd_year"],
-            "Capacity (case 1)": sc["dc_capacity_cases"],
-        }, index=DCS), width="content")
-        st.write("Case 2 is the same except DC A capacity is 150. Factory capacity is 1,000 each, "
-                 "so it never binds.")
-    with st.expander("Cheapest 5 assignments found by brute force"):
-        for cap_a in (200, 150):
-            st.write(f"DC A capacity {cap_a}")
-            st.dataframe(brute_force(small_case(cap_a))[2].head(5), width="content", hide_index=True)
 
 # ---------------------------------------------------------------- data tab
 
